@@ -1,0 +1,405 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+
+import '../../assets/styles/UserLayout.css';
+import logo from '../../assets/images/logo.webp';
+import bg1 from '../../assets/images/bg1.webp';
+import chatService from '../../services/chat.service';
+
+const UserLayout = () => {
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    const [isScrolled, setIsScrolled] = useState(false);
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+    // ── Chatbot widget state ──────────────────────────────────
+    const [chatOpen, setChatOpen] = useState(() => {
+        // Khôi phục trạng thái chatbot từ localStorage
+        const saved = localStorage.getItem('chatbot-open');
+        return saved ? JSON.parse(saved) : false;
+    });
+    const [chatMessages, setChatMessages] = useState([
+        {
+            id: 1,
+            role: 'bot',
+            text: 'Xin chào! 👋 Tôi là trợ lý ảo của Đồng Hương Sông Lam. Tôi có thể giúp bạn đặt vé, tra lịch xe, hoặc giải đáp thắc mắc. Bạn cần hỗ trợ gì?',
+            time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        },
+    ]);
+    const [chatInput, setChatInput] = useState('');
+    const [chatLoading, setChatLoading] = useState(false);
+    const chatBodyRef = useRef(null);
+    const chatWidgetRef = useRef(null);
+
+    const quickReplies = ['Đặt vé xe', 'Xem lịch trình', 'Giá vé', 'Liên hệ hotline'];
+
+    // Scroll to bottom whenever messages change
+    useEffect(() => {
+        if (chatBodyRef.current) {
+            chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
+        }
+    }, [chatMessages]);
+
+    // Lưu trạng thái chatOpen vào localStorage
+    useEffect(() => {
+        localStorage.setItem('chatbot-open', JSON.stringify(chatOpen));
+    }, [chatOpen]);
+
+    const sendMessage = async (text) => {
+        const msg = text || chatInput.trim();
+        if (!msg) return;
+        const userMsg = {
+            id: Date.now(),
+            role: 'user',
+            text: msg,
+            time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        };
+        const updatedMessages = [...chatMessages, userMsg];
+        setChatMessages(updatedMessages);
+        setChatInput('');
+        setChatLoading(true);
+
+        try {
+            const history = updatedMessages.map(m => ({
+                role: m.role === 'bot' ? 'assistant' : 'user',
+                content: m.text
+            }));
+
+            const response = await chatService.askChatbot(history);
+
+            const botReply = {
+                id: Date.now() + 1,
+                role: 'bot',
+                text: response.reply || 'Cảm ơn bạn đã nhắn tin! Chúng tôi sẽ phản hồi sớm.',
+                time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            };
+            setChatMessages(prev => [...prev, botReply]);
+        } catch (error) {
+            console.error('Error sending message to chatbot:', error);
+            const errorReply = {
+                id: Date.now() + 1,
+                role: 'bot',
+                text: 'Xin lỗi, hiện tại tôi đang gặp sự cố kết nối. Vui lòng thử lại sau hoặc liên hệ hotline: 📞 1900 3088. Xin lỗi bạn!',
+                time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            };
+            setChatMessages(prev => [...prev, errorReply]);
+        } finally {
+            setChatLoading(false);
+        }
+    };
+
+    const handleChatKey = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    };
+
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (chatOpen && chatWidgetRef.current && !chatWidgetRef.current.contains(e.target)) {
+                setChatOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [chatOpen]);
+    // ─────────────────────────────────────────────────────────
+
+    useEffect(() => {
+        const handleScroll = () => {
+            setIsScrolled(window.scrollY > 10);
+        };
+
+        window.addEventListener('scroll', handleScroll);
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
+
+    const toggleMenu = () => {
+        setIsMenuOpen(!isMenuOpen);
+    };
+
+    const closeMenu = () => {
+        setIsMenuOpen(false);
+    };
+
+    const handleLogoClick = () => {
+        navigate('/');
+        closeMenu();
+    };
+
+    return (
+        <div className="user-layout">
+            <header className={`user-header ${isScrolled ? 'scrolled' : ''}`}>
+                <div className="user-header-inner">
+                    <div className="user-logo" onClick={handleLogoClick}>
+                        <img src={logo} alt="Đồng Hương Sông Lam" className="user-logo-img" />
+                        <div className="user-logo-text">
+                            <span className="user-logo-title">Đồng Hương Sông Lam</span>
+                        </div>
+                    </div>
+
+                    <div className="header-actions">
+                        
+                        <button
+                            className={`mobile-menu-btn ${isMenuOpen ? 'open' : ''}`}
+                            onClick={toggleMenu}
+                        >
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </button>
+                    </div>
+
+                    <nav className={`user-nav ${isMenuOpen ? 'active' : ''}`}>
+                        <NavLink
+                            to="/home"
+                            end
+                            className={({ isActive }) =>
+                                `user-nav-link ${isActive ? 'active' : ''}`
+                            }
+                            onClick={closeMenu}
+                        >
+                            Trang chủ
+                        </NavLink>
+                        <div className="nav-dropdown">
+                            <span
+                                className={`user-nav-link ${location.pathname.startsWith('/about') ? 'active' : ''}`}
+                                role="button"
+                            >
+                                Giới thiệu ▾
+                            </span>
+                            <div className="nav-dropdown-content">
+                                <NavLink to="/about/our" onClick={closeMenu}>Về chúng tôi</NavLink>
+                                <NavLink to="/about/history" onClick={closeMenu}>Hệ thống văn phòng</NavLink>
+                            </div>
+                        </div>
+                        <div className="nav-dropdown">
+                            <span
+                                className={`user-nav-link ${location.pathname.startsWith('/services') ? 'active' : ''}`}
+                                role="button"
+                            >
+                                Dịch vụ ▾
+                            </span>
+                            <div className="nav-dropdown-content">
+                                <NavLink to="/services/transport" onClick={closeMenu}>Dịch vụ vận tải hành khách</NavLink>
+                                <NavLink to="/services/cargo" onClick={closeMenu}>Dịch vụ vận tải hàng hóa</NavLink>
+                            </div>
+                        </div>
+                        <div className="nav-dropdown">
+                            <span
+                                className={`user-nav-link ${location.pathname.startsWith('/lookup') ? 'active' : ''}`}
+                                role="button"
+                            >
+                                Tra cứu ▾
+                            </span>
+                            <div className="nav-dropdown-content">
+                                <NavLink to="/lookup/ticket" onClick={closeMenu}>Tra cứu vé xe</NavLink>
+                                <NavLink to="/lookup/schedule" onClick={closeMenu}>Bản đồ mạng lưới</NavLink>
+                            </div>
+                        </div>
+                        <NavLink
+                            to="/news"
+                            className={({ isActive }) =>
+                                `user-nav-link ${isActive ? 'active' : ''}`
+                            }
+                            onClick={closeMenu}
+                        >
+                            Tin tức
+                        </NavLink>
+                        <NavLink
+                            to="/contact"
+                            className={({ isActive }) =>
+                                `user-nav-link ${isActive ? 'active' : ''}`
+                            }
+                            onClick={closeMenu}
+                        >
+                            Liên hệ
+                        </NavLink>
+                    </nav>
+
+                    {/* Overlay for mobile menu */}
+                    {isMenuOpen && <div className="mobile-overlay" onClick={closeMenu}></div>}
+                </div>
+            </header>
+
+            {location.pathname === '/home' && (
+                <div className="user-hero-background">
+                    <img
+                        src={bg1}
+                        alt="Banner Tân Kim Chi - Đà Nẵng"
+                        className="hero-banner-img active"
+                    />
+                </div>
+            )}
+
+
+            <main className="user-main">
+                <div className="user-main-inner">
+                    <Outlet />
+                </div>
+            </main>
+
+            {/* ── Floating Social Buttons ─────────────────────── */}
+            <div className="floating-social">
+                <a
+                    href="tel:19003088"
+                    className="social-btn phone"
+                    title="Gọi hotline"
+                >
+                    <i className="fas fa-phone-alt"></i>
+                </a>
+                <a
+                    href="https://zalo.me/19003088"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="social-btn zalo"
+                    title="Chat Zalo"
+                    style={{ background: '#0088ff' }}
+                >
+                    <span style={{ fontWeight: '900', fontSize: '14px' }}>Zalo</span>
+                </a>
+                <a
+                    href="https://www.facebook.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="social-btn facebook"
+                    title="Facebook"
+                >
+                    <i className="fab fa-facebook-f"></i>
+                </a>
+                <a
+                    href="https://m.me/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="social-btn messenger"
+                    title="Messenger"
+                    style={{ background: 'linear-gradient(135deg, #00B2FF 0%, #006AFF 100%)' }}
+                >
+                    <i className="fab fa-facebook-messenger"></i>
+                </a>
+            </div>
+
+
+            {/* ── Chatbot Widget ───────────────────────────────── */}
+            <div className="chatbot-widget" ref={chatWidgetRef}>
+                {/* Chat Panel */}
+                {chatOpen && (
+                    <div className="chatbot-panel" role="dialog" aria-label="Hỗ trợ trực tuyến">
+                        {/* Header */}
+                        <div className="chatbot-header">
+                            <div className="chatbot-header-info">
+                                <span className="chatbot-header-name">Trợ lý ảo Đồng Hương Sông Lam</span>
+                                <span className="chatbot-header-status">
+                                    <span className="chatbot-online-dot"></span> Đang trực tuyến
+                                </span>
+                            </div>
+                            <button
+                                className="chatbot-close-btn"
+                                onClick={() => setChatOpen(false)}
+                                aria-label="Đóng"
+                            >
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {/* Messages */}
+                        <div className="chatbot-body" ref={chatBodyRef}>
+                            {chatMessages.map((msg) => (
+                                <div key={msg.id} className={`chatbot-msg chatbot-msg--${msg.role}`}>
+                                    {msg.role === 'bot' && (
+                                        <img src={logo} alt="bot" className="chatbot-msg-avatar" />
+                                    )}
+                                    <div className="chatbot-msg-bubble">
+                                        <p>{msg.text}</p>
+                                        <span className="chatbot-msg-time">{msg.time}</span>
+                                    </div>
+                                </div>
+                            ))}
+                            {chatLoading && (
+                                <div className="chatbot-msg chatbot-msg--bot">
+                                    <img src={logo} alt="bot" className="chatbot-msg-avatar" />
+                                    <div className="chatbot-msg-bubble chatbot-typing">
+                                        <span></span><span></span><span></span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Quick Replies */}
+                        <div className="chatbot-quick-replies">
+                            {quickReplies.map((q) => (
+                                <button key={q} className="chatbot-quick-btn" onClick={() => sendMessage(q)}>{q}</button>
+                            ))}
+                        </div>
+
+                        {/* Input */}
+                        <div className="chatbot-footer">
+                            <textarea
+                                className="chatbot-input"
+                                rows={1}
+                                placeholder="Nhập tin nhắn..."
+                                value={chatInput}
+                                onChange={(e) => setChatInput(e.target.value)}
+                                onKeyDown={handleChatKey}
+                                aria-label="Nhập tin nhắn"
+                            />
+                            <button
+                                className="chatbot-send-btn"
+                                onClick={() => sendMessage()}
+                                disabled={!chatInput.trim() || chatLoading}
+                                aria-label="Gửi"
+                            >
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="22" y1="2" x2="11" y2="13" />
+                                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Toggle Button */}
+                <button
+                    className="chatbot-toggle-btn"
+                    onClick={() => setChatOpen(!chatOpen)}
+                    title="Trợ lý tư vấn"
+                    aria-label="Chatbot"
+                >
+                    <img src={logo} alt="Chatbot" className="chatbot-logo" />
+                    {!chatOpen && <span className="chatbot-badge">1</span>}
+                </button>
+            </div>
+
+            <footer className="user-footer">
+                <div className="user-footer-inner">
+                    <div className="user-footer-left">
+                        <img src={logo} alt="Đồng Hương Sông Lam" className="user-footer-logo" />
+                        <div className="user-footer-text">
+                            <p>Đặt vé xe khách an toàn, nhanh chóng và tiện lợi.</p>
+                            <p>Đồng hành cùng bạn trên mọi hành trình.</p>
+                        </div>
+                    </div>
+                    <div className="user-footer-right">
+                        <div className="user-footer-column">
+                            <h4>Dịch vụ</h4>
+                            <a href="/routes">Tuyến đường</a>
+                            <a href="/booking">Đặt vé online</a>
+                        </div>
+                        <div className="user-footer-column">
+                            <h4>Liên hệ</h4>
+                            <p>Hotline: 1900 3088</p>
+                            <p>Email: info@songlam.vn</p>
+                        </div>
+                    </div>
+                </div>
+                <div className="user-footer-bottom">
+                    <span>© {new Date().getFullYear()} Đồng Hương Sông Lam. All rights reserved.</span>
+                </div>
+            </footer>
+        </div>
+    );
+};
+
+export default UserLayout;
